@@ -27,6 +27,7 @@ import { moveAttachmentsOnNoteRename, cleanupAttachmentsOnNoteDelete, isNoteFile
 import { normalizeAllFileNames } from './services/unicode-name-normalizer';
 import { findPathCompatibilityViolations, PathCompatibilityPlatform } from './services/path-compatibility';
 import { RollbackManager } from './services/rollback-manager';
+import { UnifiedAttachmentManagerSettingTab, type UnifiedAttachmentManagerPlugin } from './ui/settings-tab';
 
 const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.svg', '.webp', '.ico', '.tiff', '.tif', '.avif'];
 
@@ -193,7 +194,7 @@ function findRemoteImageUrls(content: string): string[] {
 	return Array.from(urls);
 }
 
-export default class UnifiedAttachmentManager extends Plugin {
+export default class UnifiedAttachmentManager extends Plugin implements UnifiedAttachmentManagerPlugin {
 	settings!: PluginSettings;
 
 	public pluginConflictDetector: PluginConflictDetector | null = null;
@@ -526,151 +527,5 @@ export default class UnifiedAttachmentManager extends Plugin {
 	 */
 	public showNotice(message: string): void {
 		new Notice(message);
-	}
-}
-
-class UnifiedAttachmentManagerSettingTab extends PluginSettingTab {
-	plugin: UnifiedAttachmentManager;
-
-	constructor(app: App, plugin: UnifiedAttachmentManager) {
-		super(app, plugin);
-		this.plugin = plugin;
-	}
-
-	display(): void {
-		const { containerEl } = this;
-		containerEl.empty();
-
-		new Setting(containerEl).setName('Unified Attachment Manager').setHeading();
-
-		// Conflict banner
-		const conflictDetector = this.plugin.pluginConflictDetector;
-		if (conflictDetector) {
-			void conflictDetector.getInstalledPlugins().then((installedPlugins) => {
-				const conflicts = conflictDetector.getConflicts(installedPlugins);
-				if (conflicts.hasActiveBlockingConflicts || conflicts.hasActiveWarningConflicts) {
-					new Setting(containerEl)
-						.setName('Plugin Conflicts')
-						.setDesc('Some plugins may conflict with this one')
-						.addButton((btn) => {
-							btn.setButtonText('View Details')
-								.onClick(async () => {
-									await this.plugin.showConflictNotice();
-								});
-						});
-				}
-			});
-		}
-
-		// Feature toggles (all off by default)
-		new Setting(containerEl)
-			.setName('Should handle renames')
-			.setDesc('Whether renaming a note rewrites links pointing at its old name. Off by default.')
-			.addToggle((toggle) => {
-				toggle.setValue(this.plugin.settings.shouldHandleRenames);
-				toggle.onChange(async (value) => {
-					this.plugin.settings.shouldHandleRenames = value;
-					await this.plugin.saveSettings();
-					if (value) {
-						this.plugin.registerFileSystemEvents();
-					}
-				});
-			});
-
-		new Setting(containerEl)
-			.setName('Should update file name aliases')
-			.setDesc('Whether renaming a note rewrites the display text of links that pointed at its old name.')
-			.addToggle((toggle) => {
-				toggle.setValue(this.plugin.settings.shouldUpdateFileNameAliases);
-				toggle.onChange(async (value) => {
-					this.plugin.settings.shouldUpdateFileNameAliases = value;
-					await this.plugin.saveSettings();
-				});
-			});
-
-		new Setting(containerEl)
-			.setName('Should rename attachment folder')
-			.setDesc('Whether renaming a note also renames or moves its attachment folder alongside it.')
-			.addToggle((toggle) => {
-				toggle.setValue(this.plugin.settings.shouldRenameAttachmentFolder);
-				toggle.onChange(async (value) => {
-					this.plugin.settings.shouldRenameAttachmentFolder = value;
-					await this.plugin.saveSettings();
-				});
-			});
-
-		new Setting(containerEl)
-			.setName('Should rename attachment files')
-			.setDesc('Whether renaming a note also renames the attachment files that travel with it.')
-			.addToggle((toggle) => {
-				toggle.setValue(this.plugin.settings.shouldRenameAttachmentFiles);
-				toggle.onChange(async (value) => {
-					this.plugin.settings.shouldRenameAttachmentFiles = value;
-					await this.plugin.saveSettings();
-				});
-			});
-
-		new Setting(containerEl)
-			.setName('Should handle deletions')
-			.setDesc('Whether deleting a note also deletes the attachments only that note referenced.')
-			.addToggle((toggle) => {
-				toggle.setValue(this.plugin.settings.shouldHandleDeletions);
-				toggle.onChange(async (value) => {
-					this.plugin.settings.shouldHandleDeletions = value;
-					await this.plugin.saveSettings();
-					if (value) {
-						this.plugin.registerFileSystemEvents();
-					}
-				});
-			});
-
-		new Setting(containerEl)
-			.setName('Empty folder behavior')
-			.setDesc('What to do with a folder a deletion or a move has left empty.')
-			.addDropdown((dropdown) => {
-				dropdown.addOptions({
-					keep: 'Keep',
-					delete: 'Delete',
-					'delete-with-empty-parents': 'Delete with empty parents'
-				});
-				dropdown.setValue(this.plugin.settings.emptyFolderBehavior);
-				dropdown.onChange(async (value) => {
-					this.plugin.settings.emptyFolderBehavior = value as EmptyFolderBehavior;
-					await this.plugin.saveSettings();
-				});
-			});
-
-		new Setting(containerEl)
-			.setName('Should delete empty note folders')
-			.setDesc('Whether the folder a deleted note leaves empty is deleted too.')
-			.addToggle((toggle) => {
-				toggle.setValue(this.plugin.settings.shouldDeleteEmptyNoteFolders);
-				toggle.onChange(async (value) => {
-					this.plugin.settings.shouldDeleteEmptyNoteFolders = value;
-					await this.plugin.saveSettings();
-				});
-			});
-
-		new Setting(containerEl)
-			.setName('Should rescue shared attachments')
-			.setDesc('Whether an attachment that survives a deletion is moved into the adopting note\'s attachment folder.')
-			.addToggle((toggle) => {
-				toggle.setValue(this.plugin.settings.shouldRescueSharedAttachments);
-				toggle.onChange(async (value) => {
-					this.plugin.settings.shouldRescueSharedAttachments = value;
-					await this.plugin.saveSettings();
-				});
-			});
-
-		new Setting(containerEl)
-			.setName('Show progress notices')
-			.setDesc('Display notices during image downloading')
-			.addToggle((toggle) => {
-				toggle.setValue(this.plugin.settings.showProgress ?? true);
-				toggle.onChange(async (value) => {
-					this.plugin.settings.showProgress = value;
-					await this.plugin.saveSettings();
-				});
-			});
 	}
 }

@@ -128,3 +128,35 @@ The plugin is accessible through multiple interfaces, not just the command palet
 - **Explicit confirmation** - Required for vault-wide operations
 - **Safe defaults** - All features off by default; installing changes nothing
 - **Mobile compatible** - Works on Obsidian Android/iOS (uses only public APIs)
+
+## Undo / Rollback
+
+The plugin keeps a history of vault-modifying operations so you can undo them if something goes wrong.
+
+### How to Undo
+
+Use the **Command Palette** (`Cmd+P` / `Ctrl+P`) and run **"Undo last operation"**.
+
+### What Can Be Undone
+
+| Operation | What Gets Undone |
+|-----------|-----------------|
+| Download remote image | Removes the downloaded image file |
+| Rewrite link reference | Restores the original URL in the note |
+| Move attachment (note rename) | Moves attachment back to original folder |
+| Rename attachment file | Restores original filename |
+| Delete attachment | *Cannot be restored* (content not stored) |
+
+### How It Works
+
+1. Every vault-modifying operation is recorded in an **undo history** (up to 50 operations by default)
+2. When you run "Undo last operation", the most recent operation is reversed
+3. Undone operations are removed from the history stack
+4. If an undo fails (e.g., file was already deleted externally), an error notice is shown
+
+### Limitations
+
+- **Deleted attachments** cannot be restored because the file content is not stored in the undo history
+- The undo history is cleared when you reload Obsidian
+- Undo operations are applied in reverse chronological order (last-in, first-out)
+
