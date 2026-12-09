@@ -1,6 +1,7 @@
 import { App, TAbstractFile, TFile, normalizePath } from 'obsidian';
 import { ReferenceSpan, ReferenceType } from '../core/path-resolver';
 import { scanReferences } from '../core/reference-scanner';
+import { isAttachmentFile } from './attachment-utils';
 
 export interface AuditIssue {
 	type: 'broken_link' | 'missing_attachment' | 'orphaned' | 'duplicate' | 'unsafe_filename' | 'wrong_location';
@@ -347,20 +348,4 @@ export async function auditVaultAttachments(app: App): Promise<AuditReport> {
 	issues.push(...orphanIssues);
 
 	return createAuditReport(files.length, allAttachments.size, issues);
-}
-
-/**
- * Check if a file is an attachment file.
- */
-function isAttachmentFile(file: TAbstractFile): boolean {
-	if (!(file instanceof TFile)) {
-		return false;
-	}
-	const ext = file.extension.toLowerCase();
-	const attachmentExtensions = [
-		'png', 'jpg', 'jpeg', 'gif', 'bmp', 'svg', 'webp', 'ico', 'tiff', 'tif', 'avif',
-		'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'zip', 'epub',
-		'mp3', 'mp4', 'wav', 'ogg', 'webm'
-	];
-	return attachmentExtensions.includes(ext);
 }
