@@ -128,3 +128,100 @@ The plugin is accessible through multiple interfaces, not just the command palet
 - **Explicit confirmation** - Required for vault-wide operations
 - **Safe defaults** - All features off by default; installing changes nothing
 - **Mobile compatible** - Works on Obsidian Android/iOS (uses only public APIs)
+
+## Undo / Rollback
+
+The plugin keeps a history of vault-modifying operations so you can undo them if something goes wrong.
+
+### How to Undo
+
+Use the **Command Palette** (`Cmd+P` / `Ctrl+P`) and run **"Undo last operation"**.
+
+### What Can Be Undone
+
+| Operation | What Gets Undone |
+|-----------|-----------------|
+| Download remote image | Removes the downloaded image file |
+| Rewrite link reference | Restores the original URL in the note |
+| Move attachment (note rename) | Moves attachment back to original folder |
+| Rename attachment file | Restores original filename |
+| Delete attachment | *Cannot be restored* (content not stored) |
+
+### How It Works
+
+1. Every vault-modifying operation is recorded in an **undo history** (up to 50 operations by default)
+2. When you run "Undo last operation", the most recent operation is reversed
+3. Undone operations are removed from the history stack
+4. If an undo fails (e.g., file was already deleted externally), an error notice is shown
+
+### Limitations
+
+- **Deleted attachments** cannot be restored because the file content is not stored in the undo history
+- The undo history is cleared when you reload Obsidian
+- Undo operations are applied in reverse chronological order (last-in, first-out)
+
+
+## Mobile Usage (Android & iOS)
+
+The plugin works on Obsidian Mobile using only public APIs, making it compatible with both Android and iOS. However, there are some mobile-specific considerations:
+
+### Installation on Mobile
+
+1. Copy `main.js`, `manifest.json`, and `styles.css` to:
+   ```
+   <Vault>/.obsidian/plugins/unified-attachment-manager/
+   ```
+2. You can transfer files via file manager apps (e.g., ZArchiver, FX File Explorer), ADB, or by syncing your vault from desktop.
+3. Open Obsidian Mobile → **Settings → Community plugins** → Enable "Unified Obsidian Attachment Manager"
+
+### Mobile-Specific Considerations
+
+- **Network**: Downloading remote images requires an internet connection. Use Wi-Fi for large downloads to avoid mobile data charges.
+- **Storage**: Mobile devices have limited storage. Be mindful of attachment storage usage when downloading many images.
+- **File paths**: Mobile vaults may have different path structures. The plugin respects Obsidian's attachment folder settings on all platforms.
+- **Performance**: Large vault scans may take longer on mobile devices. Start with smaller folders before running vault-wide operations.
+- **Commands**: All commands are available via the Command Palette. Some commands (like folder context menus) may not be available on mobile touch interfaces.
+
+### Testing Checklist for Mobile
+
+- [ ] Plugin installs and enables without errors
+- [ ] Commands appear in the command palette
+- [ ] Remote image download works over Wi-Fi
+- [ ] Attachment organization respects mobile vault structure
+- [ ] Settings persist across app restarts
+- [ ] Undo/rollback works correctly
+
+## Development
+
+### Building
+
+## Mobile Usage (Android & iOS)
+
+The plugin works on Obsidian Mobile using only public APIs, making it compatible with both Android and iOS. However, there are some mobile-specific considerations:
+
+### Installation on Mobile
+
+1. Copy `main.js`, `manifest.json`, and `styles.css` to:
+   ```
+   <Vault>/.obsidian/plugins/unified-attachment-manager/
+   ```
+2. You can transfer files via file manager apps (e.g., ZArchiver, FX File Explorer), ADB, or by syncing your vault from desktop.
+3. Open Obsidian Mobile → **Settings → Community plugins** → Enable "Unified Obsidian Attachment Manager"
+
+### Mobile-Specific Considerations
+
+- **Network**: Downloading remote images requires an internet connection. Use Wi-Fi for large downloads to avoid mobile data charges.
+- **Storage**: Mobile devices have limited storage. Be mindful of attachment storage usage when downloading many images.
+- **File paths**: Mobile vaults may have different path structures. The plugin respects Obsidian's attachment folder settings on all platforms.
+- **Performance**: Large vault scans may take longer on mobile devices. Start with smaller folders before running vault-wide operations.
+- **Commands**: All commands are available via the Command Palette. Some commands (like folder context menus) may not be available on mobile touch interfaces.
+
+### Testing Checklist for Mobile
+
+- [ ] Plugin installs and enables without errors
+- [ ] Commands appear in the command palette
+- [ ] Remote image download works over Wi-Fi
+- [ ] Attachment organization respects mobile vault structure
+- [ ] Settings persist across app restarts
+- [ ] Undo/rollback works correctly
+

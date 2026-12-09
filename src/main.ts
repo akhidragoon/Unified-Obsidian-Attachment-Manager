@@ -14,19 +14,28 @@
 
 import { App, Notice, Plugin, PluginSettingTab, Setting, TFile, TFolder, Vault, normalizePath } from 'obsidian';
 import { DEFAULT_SETTINGS, EmptyFolderBehavior, type PluginSettings } from './settings/settings';
-import { downloadAndReplaceImages, saveImagesInFolder } from './services/image-downloader';
-import { auditAttachmentLinks } from './services/link-consistency';
-import { auditVaultAttachments, generateAuditReportText } from './services/vault-auditor';
 import { PluginConflictDetector } from './services/plugin-conflicts';
 import { PluginDependentsComponent } from './services/plugin-dependents';
 import { CrossPluginApi } from './services/plugin-api';
 import { settingsMigration } from './services/settings-migration';
 import { FirstLoadNoticeComponent } from './services/first-load-notice';
-import { deleteEmptyFolders } from './services/empty-folder-deletion';
 import { moveAttachmentsOnNoteRename, cleanupAttachmentsOnNoteDelete, isNoteFile } from './services/rename-delete-handler';
-import { normalizeAllFileNames } from './services/unicode-name-normalizer';
-import { findPathCompatibilityViolations, PathCompatibilityPlatform } from './services/path-compatibility';
 import { RollbackManager } from './services/rollback-manager';
+import { UnifiedAttachmentManagerSettingTab } from './ui/settings-tab';
+import type { UnifiedAttachmentManagerPlugin } from './ui/settings-tab';
+import {
+	executeLocalizeCurrentNote,
+	executeLocalizeFolder,
+	executeLocalizeVault,
+	executeAuditAttachmentLinks,
+	executeDeleteEmptyFolders,
+	executePreviewAttachmentOrganization,
+	executeFindDuplicateAttachments,
+	executeReviewUnusedAttachments,
+	executeUndoLastOperation,
+	executeNormalizeUnicodeNames,
+	executeCheckPathCompatibility
+} from './commands/index';
 
 const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.svg', '.webp', '.ico', '.tiff', '.tif', '.avif'];
 
@@ -193,7 +202,7 @@ function findRemoteImageUrls(content: string): string[] {
 	return Array.from(urls);
 }
 
-export default class UnifiedAttachmentManager extends Plugin {
+export default class UnifiedAttachmentManager extends Plugin implements UnifiedAttachmentManagerPlugin {
 	settings!: PluginSettings;
 
 	public pluginConflictDetector: PluginConflictDetector | null = null;
@@ -256,7 +265,7 @@ export default class UnifiedAttachmentManager extends Plugin {
 	public registerCommands(): void {
 		// Localize remote images in current note
 		this.addCommand({
-			id: 'localize-remote-images-current-note',
+			id: 'attachment-manager:localize-current-note',
 			name: 'Localize remote images in current note',
 			checkCallback: (checking) => {
 				const file = this.app.workspace.getActiveFile();
@@ -264,7 +273,12 @@ export default class UnifiedAttachmentManager extends Plugin {
 					return false;
 				}
 				if (!checking) {
-					void this.saveImages(file);
+					void executeLocalizeCurrentNote(
+						this.app,
+						file,
+						this.settings.showProgress ?? true,
+						this.rollbackManager
+					);
 				}
 				return true;
 			}
@@ -272,149 +286,96 @@ export default class UnifiedAttachmentManager extends Plugin {
 
 		// Localize remote images in folder
 		this.addCommand({
-			id: 'localize-remote-images-folder',
+			id: 'attachment-manager:localize-folder',
 			name: 'Localize remote images in folder',
 			callback: async () => {
-				new Notice('Use the context menu on a folder to localize images in that folder');
+				await executeLocalizeFolder(this.app, this.settings.showProgress ?? true);
 			}
 		});
 
 		// Localize remote images across vault
 		this.addCommand({
-			id: 'localize-remote-images-vault',
+			id: 'attachment-manager:localize-vault',
 			name: 'Localize remote images across vault',
 			callback: () => {
-				const root = this.app.vault.getAbstractFileByPath('/');
-				if (root instanceof TFolder) {
-					void saveImagesInFolder(this.app, root, this.settings.showProgress ?? true, this.settings, this.rollbackManager);
-				} else {
-					new Notice('Could not access vault root');
-				}
+				void executeLocalizeVault(
+					this.app,
+					this.settings.showProgress ?? true,
+					this.settings,
+					this.rollbackManager
+				);
 			}
 		});
 
 		// Audit attachment links
 		this.addCommand({
-			id: 'audit-attachment-links',
+			id: 'attachment-manager:audit-attachment-links',
 			name: 'Audit attachment links',
 			callback: () => {
-				void auditAttachmentLinks(this.app);
+				void executeAuditAttachmentLinks(this.app);
 			}
 		});
 
 		// Delete empty folders
 		this.addCommand({
-			id: 'delete-empty-folders',
+			id: 'attachment-manager:delete-empty-folders',
 			name: 'Delete empty folders',
 			callback: () => {
-				const abortSignal = new AbortController().signal;
-				void deleteEmptyFolders({
-					abortSignal,
-					app: this.app,
-					emptyFolderBehavior: this.settings.emptyFolderBehavior,
-					isPathIgnored: (path, isFolder) => this.settings.isPathIgnored?.(path, isFolder) ?? false,
-					pluginNoticeComponent: this
-				});
+				void executeDeleteEmptyFolders(this.app, this.settings.showProgress ?? true, this.settings);
 			}
 		});
 
 		// Preview attachment organization
 		this.addCommand({
-			id: 'preview-attachment-organization',
+			id: 'attachment-manager:preview-attachment-organization',
 			name: 'Preview attachment organization',
 			callback: () => {
-				new Notice('Organization preview feature coming soon');
+				void executePreviewAttachmentOrganization(this.app);
 			}
 		});
 
 		// Find duplicate attachments
 		this.addCommand({
-			id: 'find-duplicate-attachments',
+			id: 'attachment-manager:find-duplicate-attachments',
 			name: 'Find duplicate attachments',
 			callback: async () => {
-				const report = await auditVaultAttachments(this.app);
-				const duplicates = report.issues.filter(i => i.type === 'duplicate');
-				if (duplicates.length === 0) {
-					new Notice('No duplicate attachments found.');
-				} else {
-					new Notice(`Found ${duplicates.length} duplicate attachment group(s).`);
-					console.log(generateAuditReportText(report));
-				}
+				await executeFindDuplicateAttachments(this.app);
 			}
 		});
 
 		// Review unused attachments
 		this.addCommand({
-			id: 'review-unused-attachments',
+			id: 'attachment-manager:review-unused-attachments',
 			name: 'Review potentially unused attachments',
 			callback: async () => {
-				const report = await auditVaultAttachments(this.app);
-				const orphans = report.issues.filter(i => i.type === 'orphaned');
-				if (orphans.length === 0) {
-					new Notice('No orphaned attachments found.');
-				} else {
-					new Notice(`Found ${orphans.length} orphaned attachment(s).`);
-					console.log(generateAuditReportText(report));
-				}
+				await executeReviewUnusedAttachments(this.app);
 			}
 		});
 
 		// Undo last operation
 		this.addCommand({
-			id: 'undo-last-operation',
+			id: 'attachment-manager:undo-last-operation',
 			name: 'Undo last operation',
 			callback: async () => {
-				if (!this.rollbackManager) {
-					new Notice('Rollback manager not initialized.');
-					return;
-				}
-				const result = await this.rollbackManager.undo();
-				if (result.undone && result.undoneEntry) {
-					new Notice(`Undone: ${result.undoneEntry.description}`);
-				} else if (result.error) {
-					new Notice(result.error);
-				} else {
-					new Notice('No operations to undo.');
-				}
+				await executeUndoLastOperation(this.app, this.rollbackManager);
 			}
 		});
 
 		// Normalize Unicode names
 		this.addCommand({
-			id: 'normalize-unicode-names',
+			id: 'attachment-manager:normalize-unicode-names',
 			name: 'Normalize Unicode names',
 			callback: async () => {
-				const result = await normalizeAllFileNames(this.app);
-				new Notice(
-					`Normalized ${result.normalized} file(s). `
-					+ `${result.collisions} collision(s), ${result.errors.length} error(s).`
-				);
+				await executeNormalizeUnicodeNames(this.app);
 			}
 		});
 
 		// Check path compatibility
 		this.addCommand({
-			id: 'check-path-compatibility',
+			id: 'attachment-manager:check-path-compatibility',
 			name: 'Check path compatibility',
-			callback: () => {
-				const platforms: PathCompatibilityPlatform[] = [
-					PathCompatibilityPlatform.Windows,
-					PathCompatibilityPlatform.Android,
-					PathCompatibilityPlatform.Linux,
-					PathCompatibilityPlatform.MacOs,
-					PathCompatibilityPlatform.Ios
-				];
-				let totalViolations = 0;
-				for (const file of this.app.vault.getAllLoadedFiles()) {
-					const violations = findPathCompatibilityViolations({
-						isFolder: file instanceof TFolder,
-						maxVaultRootPathLength: 0,
-						path: file.path,
-						platforms
-					});
-					totalViolations += violations.length;
-				}
-				new Notice(`Found ${totalViolations} path compatibility issue(s)`);
+			callback: async () => {
+				await executeCheckPathCompatibility(this.app);
 			}
 		});
 	}
@@ -428,7 +389,7 @@ export default class UnifiedAttachmentManager extends Plugin {
 							.setTitle('Localize remote images in folder')
 							.setIcon('image-down')
 							.onClick(() => {
-								void saveImagesInFolder(this.app, file, this.settings.showProgress ?? true, this.settings, this.rollbackManager);
+								void executeLocalizeFolder(this.app, this.settings.showProgress ?? true);
 							});
 					});
 				}
@@ -488,21 +449,6 @@ export default class UnifiedAttachmentManager extends Plugin {
 		await this.saveData(this.settings);
 	}
 
-	private async saveImages(file: TFile): Promise<void> {
-		try {
-			const result = await downloadAndReplaceImages(this.app, file, this.settings.showProgress ?? true, this.rollbackManager);
-			if (result.total === 0) return;
-			if (result.failed > 0) {
-				new Notice(`Saved ${result.saved}/${result.total} images. ${result.failed} failed.`);
-			} else {
-				new Notice(`All ${result.saved} images saved locally.`);
-			}
-		} catch (e: unknown) {
-			const msg = e instanceof Error ? e.message : 'Unknown error';
-			new Notice(`Failed to save images: ${msg}`);
-		}
-	}
-
 	/**
 	 * Show plugin conflict notice if blocking conflicts exist.
 	 */
@@ -526,151 +472,5 @@ export default class UnifiedAttachmentManager extends Plugin {
 	 */
 	public showNotice(message: string): void {
 		new Notice(message);
-	}
-}
-
-class UnifiedAttachmentManagerSettingTab extends PluginSettingTab {
-	plugin: UnifiedAttachmentManager;
-
-	constructor(app: App, plugin: UnifiedAttachmentManager) {
-		super(app, plugin);
-		this.plugin = plugin;
-	}
-
-	display(): void {
-		const { containerEl } = this;
-		containerEl.empty();
-
-		new Setting(containerEl).setName('Unified Attachment Manager').setHeading();
-
-		// Conflict banner
-		const conflictDetector = this.plugin.pluginConflictDetector;
-		if (conflictDetector) {
-			void conflictDetector.getInstalledPlugins().then((installedPlugins) => {
-				const conflicts = conflictDetector.getConflicts(installedPlugins);
-				if (conflicts.hasActiveBlockingConflicts || conflicts.hasActiveWarningConflicts) {
-					new Setting(containerEl)
-						.setName('Plugin Conflicts')
-						.setDesc('Some plugins may conflict with this one')
-						.addButton((btn) => {
-							btn.setButtonText('View Details')
-								.onClick(async () => {
-									await this.plugin.showConflictNotice();
-								});
-						});
-				}
-			});
-		}
-
-		// Feature toggles (all off by default)
-		new Setting(containerEl)
-			.setName('Should handle renames')
-			.setDesc('Whether renaming a note rewrites links pointing at its old name. Off by default.')
-			.addToggle((toggle) => {
-				toggle.setValue(this.plugin.settings.shouldHandleRenames);
-				toggle.onChange(async (value) => {
-					this.plugin.settings.shouldHandleRenames = value;
-					await this.plugin.saveSettings();
-					if (value) {
-						this.plugin.registerFileSystemEvents();
-					}
-				});
-			});
-
-		new Setting(containerEl)
-			.setName('Should update file name aliases')
-			.setDesc('Whether renaming a note rewrites the display text of links that pointed at its old name.')
-			.addToggle((toggle) => {
-				toggle.setValue(this.plugin.settings.shouldUpdateFileNameAliases);
-				toggle.onChange(async (value) => {
-					this.plugin.settings.shouldUpdateFileNameAliases = value;
-					await this.plugin.saveSettings();
-				});
-			});
-
-		new Setting(containerEl)
-			.setName('Should rename attachment folder')
-			.setDesc('Whether renaming a note also renames or moves its attachment folder alongside it.')
-			.addToggle((toggle) => {
-				toggle.setValue(this.plugin.settings.shouldRenameAttachmentFolder);
-				toggle.onChange(async (value) => {
-					this.plugin.settings.shouldRenameAttachmentFolder = value;
-					await this.plugin.saveSettings();
-				});
-			});
-
-		new Setting(containerEl)
-			.setName('Should rename attachment files')
-			.setDesc('Whether renaming a note also renames the attachment files that travel with it.')
-			.addToggle((toggle) => {
-				toggle.setValue(this.plugin.settings.shouldRenameAttachmentFiles);
-				toggle.onChange(async (value) => {
-					this.plugin.settings.shouldRenameAttachmentFiles = value;
-					await this.plugin.saveSettings();
-				});
-			});
-
-		new Setting(containerEl)
-			.setName('Should handle deletions')
-			.setDesc('Whether deleting a note also deletes the attachments only that note referenced.')
-			.addToggle((toggle) => {
-				toggle.setValue(this.plugin.settings.shouldHandleDeletions);
-				toggle.onChange(async (value) => {
-					this.plugin.settings.shouldHandleDeletions = value;
-					await this.plugin.saveSettings();
-					if (value) {
-						this.plugin.registerFileSystemEvents();
-					}
-				});
-			});
-
-		new Setting(containerEl)
-			.setName('Empty folder behavior')
-			.setDesc('What to do with a folder a deletion or a move has left empty.')
-			.addDropdown((dropdown) => {
-				dropdown.addOptions({
-					keep: 'Keep',
-					delete: 'Delete',
-					'delete-with-empty-parents': 'Delete with empty parents'
-				});
-				dropdown.setValue(this.plugin.settings.emptyFolderBehavior);
-				dropdown.onChange(async (value) => {
-					this.plugin.settings.emptyFolderBehavior = value as EmptyFolderBehavior;
-					await this.plugin.saveSettings();
-				});
-			});
-
-		new Setting(containerEl)
-			.setName('Should delete empty note folders')
-			.setDesc('Whether the folder a deleted note leaves empty is deleted too.')
-			.addToggle((toggle) => {
-				toggle.setValue(this.plugin.settings.shouldDeleteEmptyNoteFolders);
-				toggle.onChange(async (value) => {
-					this.plugin.settings.shouldDeleteEmptyNoteFolders = value;
-					await this.plugin.saveSettings();
-				});
-			});
-
-		new Setting(containerEl)
-			.setName('Should rescue shared attachments')
-			.setDesc('Whether an attachment that survives a deletion is moved into the adopting note\'s attachment folder.')
-			.addToggle((toggle) => {
-				toggle.setValue(this.plugin.settings.shouldRescueSharedAttachments);
-				toggle.onChange(async (value) => {
-					this.plugin.settings.shouldRescueSharedAttachments = value;
-					await this.plugin.saveSettings();
-				});
-			});
-
-		new Setting(containerEl)
-			.setName('Show progress notices')
-			.setDesc('Display notices during image downloading')
-			.addToggle((toggle) => {
-				toggle.setValue(this.plugin.settings.showProgress ?? true);
-				toggle.onChange(async (value) => {
-					this.plugin.settings.showProgress = value;
-					await this.plugin.saveSettings();
-				});
-			});
 	}
 }

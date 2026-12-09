@@ -19,7 +19,7 @@ const IMAGE_PATTERNS = [
 	/]\(\s*(https?:\/\/[^)\s]+)/g,
 ];
 
-interface DownloadResult {
+export interface DownloadResult {
 	total: number;
 	saved: number;
 	failed: number;
@@ -171,7 +171,8 @@ export async function downloadAndReplaceImages(
 	app: App,
 	file: TFile,
 	showNotice: boolean,
-	rollbackManager?: RollbackManager | null
+	rollbackManager?: RollbackManager | null,
+	previewOnly: boolean = false
 ): Promise<DownloadResult> {
 	const content = await app.vault.read(file);
 	const urls = findRemoteImageUrls(content);
@@ -190,23 +191,21 @@ export async function downloadAndReplaceImages(
 		return result;
 	}
 
-	// Preview confirmation before writing
-	if (showNotice) {
-		const urlList = urls.slice(0, 5).map(u => '• ' + u.split('/').pop()!).join('\n');
-		const more = urls.length > 5 ? `\n... and ${urls.length - 5} more` : '';
-		const confirmed = window.confirm(
-			`Found ${urls.length} remote image(s) in "${file.name}".\n\n${urlList}${more}\n\nDownload and replace with local files?`
-		);
-		if (!confirmed) {
-			return result;
-		}
-	}
-
 	const attachmentFolder = buildAttachmentFolder(app, file);
-	await ensureFolder(app.vault, attachmentFolder);
 
-	if (showNotice) {
-		new Notice(`Found ${urls.length} remote image(s). Downloading...`);
+	// Preview-only mode: return what would be downloaded without downloading
+	if (previewOnly) {
+		const urlToLocal = new Map<string, string>();
+		for (const url of urls) {
+			const ext = extensionFromUrl(url);
+			const filename = `${generateId()}.${ext}`;
+			const filePath = normalizePath(`${attachmentFolder}/${filename}`);
+			urlToLocal.set(url, filePath);
+		}
+		return {
+			...result,
+			urlToLocal,
+		} as DownloadResult & { urlToLocal: Map<string, string> };
 	}
 
 	const urlToLocal = new Map<string, string>();
@@ -310,7 +309,8 @@ export async function saveImagesInFolder(
 	folder: TFolder,
 	showNotice: boolean,
 	settings: PluginSettings,
-	rollbackManager?: RollbackManager | null
+	rollbackManager?: RollbackManager | null,
+	previewOnly: boolean = false
 ): Promise<void> {
 	const files = collectMarkdownFiles(folder);
 
@@ -339,6 +339,19 @@ export async function saveImagesInFolder(
 			const urlToLocal = new Map<string, string>();
 			let saved = 0;
 			let failed = 0;
+
+			// Preview-only mode: just collect what would be downloaded
+			if (previewOnly) {
+				for (const url of urls) {
+					const ext = extensionFromUrl(url);
+					const filename = `${generateId()}.${ext}`;
+					const filePath = normalizePath(`${attachmentFolder}/${filename}`);
+					urlToLocal.set(url, filePath);
+				}
+				notesWithImages++;
+				totalSaved += urls.length;
+				continue;
+			}
 
 			for (const url of urls) {
 				try {
