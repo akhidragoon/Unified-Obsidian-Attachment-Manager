@@ -1,4 +1,5 @@
 import { App, TAbstractFile, TFile, TFolder, Vault, normalizePath } from 'obsidian';
+import { preserveOriginalNamesOnRename } from './frontmatter-title-preservation';
 
 /**
  * Detects whether a file is an attachment (image/document) vs a markdown note.
@@ -150,6 +151,19 @@ export async function moveAttachmentsOnNoteRename(
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : 'Unknown error';
 			result.errors.push(`Failed to update references in ${oldPath}: ${msg}`);
+		}
+	}
+
+	// Preserve original attachment names as aliases in frontmatter
+	if (movedCount > 0) {
+		try {
+			const preserveResult = await preserveOriginalNamesOnRename(app, oldPath, newPath);
+			if (preserveResult.errors.length > 0) {
+				result.errors.push(...preserveResult.errors);
+			}
+		} catch (err) {
+			const msg = err instanceof Error ? err.message : 'Unknown error';
+			result.errors.push(`Failed to preserve frontmatter aliases: ${msg}`);
 		}
 	}
 
