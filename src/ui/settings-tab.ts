@@ -6,7 +6,7 @@
  */
 
 import { App, Notice, Plugin, PluginSettingTab, Setting } from 'obsidian';
-import { EmptyFolderBehavior, type PluginSettings } from '../settings/settings';
+import { EmptyFolderBehavior, type PluginSettings, DEFAULT_SETTINGS } from '../settings/settings';
 
 export interface UnifiedAttachmentManagerPlugin extends Plugin {
 	settings: PluginSettings;
@@ -163,6 +163,53 @@ export class UnifiedAttachmentManagerSettingTab extends PluginSettingTab {
 				toggle.onChange(async (value: boolean) => {
 					this.plugin.settings.showProgress = value;
 					await this.plugin.saveSettings();
+				});
+			});
+
+		// Import/Export settings
+		new Setting(containerEl)
+			.setName('Import/Export Settings')
+			.setDesc('Export or import plugin settings')
+			.addButton((btn: any) => {
+				btn.setButtonText('Export Settings');
+				btn.onClick(() => {
+					const settingsJson = JSON.stringify(this.plugin.settings, null, 2);
+					const blob = new Blob([settingsJson], { type: 'application/json' });
+					const url = URL.createObjectURL(blob);
+					const a = document.createElement('a');
+					a.href = url;
+					a.download = 'unified-attachment-manager-settings.json';
+					a.click();
+					URL.revokeObjectURL(url);
+					new Notice('Settings exported to unified-attachment-manager-settings.json');
+				});
+			})
+			.addButton((btn: any) => {
+				btn.setButtonText('Import Settings');
+				btn.onClick(() => {
+					const input = document.createElement('input');
+					input.type = 'file';
+					input.accept = '.json';
+					input.onchange = async (event: any) => {
+						const file = event.target.files[0];
+						if (!file) return;
+						const text = await file.text();
+						try {
+							const imported = JSON.parse(text) as PluginSettings;
+							// Validate it has expected fields
+							if (imported.attachmentFolder !== undefined) {
+								this.plugin.settings = { ...DEFAULT_SETTINGS, ...imported };
+								await this.plugin.saveSettings();
+								new Notice('Settings imported successfully');
+								this.display(); // Re-render settings tab
+							} else {
+								new Notice('Invalid settings file');
+							}
+						} catch (e) {
+							new Notice('Failed to import settings: invalid JSON');
+						}
+					};
+					input.click();
 				});
 			});
 	}
