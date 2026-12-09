@@ -265,7 +265,7 @@ export default class UnifiedAttachmentManager extends Plugin implements UnifiedA
 	public registerCommands(): void {
 		// Localize remote images in current note
 		this.addCommand({
-			id: 'localize-remote-images-current-note',
+			id: 'attachment-manager:localize-current-note',
 			name: 'Localize remote images in current note',
 			checkCallback: (checking) => {
 				const file = this.app.workspace.getActiveFile();
@@ -286,7 +286,7 @@ export default class UnifiedAttachmentManager extends Plugin implements UnifiedA
 
 		// Localize remote images in folder
 		this.addCommand({
-			id: 'localize-remote-images-folder',
+			id: 'attachment-manager:localize-folder',
 			name: 'Localize remote images in folder',
 			callback: async () => {
 				await executeLocalizeFolder(this.app, this.settings.showProgress ?? true);
@@ -295,7 +295,7 @@ export default class UnifiedAttachmentManager extends Plugin implements UnifiedA
 
 		// Localize remote images across vault
 		this.addCommand({
-			id: 'localize-remote-images-vault',
+			id: 'attachment-manager:localize-vault',
 			name: 'Localize remote images across vault',
 			callback: () => {
 				void executeLocalizeVault(
@@ -309,7 +309,7 @@ export default class UnifiedAttachmentManager extends Plugin implements UnifiedA
 
 		// Audit attachment links
 		this.addCommand({
-			id: 'audit-attachment-links',
+			id: 'attachment-manager:audit-attachment-links',
 			name: 'Audit attachment links',
 			callback: () => {
 				void executeAuditAttachmentLinks(this.app);
@@ -318,7 +318,7 @@ export default class UnifiedAttachmentManager extends Plugin implements UnifiedA
 
 		// Delete empty folders
 		this.addCommand({
-			id: 'delete-empty-folders',
+			id: 'attachment-manager:delete-empty-folders',
 			name: 'Delete empty folders',
 			callback: () => {
 				void executeDeleteEmptyFolders(this.app, this.settings.showProgress ?? true, this.settings);
@@ -327,7 +327,7 @@ export default class UnifiedAttachmentManager extends Plugin implements UnifiedA
 
 		// Preview attachment organization
 		this.addCommand({
-			id: 'preview-attachment-organization',
+			id: 'attachment-manager:preview-attachment-organization',
 			name: 'Preview attachment organization',
 			callback: () => {
 				void executePreviewAttachmentOrganization(this.app);
@@ -336,7 +336,7 @@ export default class UnifiedAttachmentManager extends Plugin implements UnifiedA
 
 		// Find duplicate attachments
 		this.addCommand({
-			id: 'find-duplicate-attachments',
+			id: 'attachment-manager:find-duplicate-attachments',
 			name: 'Find duplicate attachments',
 			callback: async () => {
 				await executeFindDuplicateAttachments(this.app);
@@ -345,7 +345,7 @@ export default class UnifiedAttachmentManager extends Plugin implements UnifiedA
 
 		// Review unused attachments
 		this.addCommand({
-			id: 'review-unused-attachments',
+			id: 'attachment-manager:review-unused-attachments',
 			name: 'Review potentially unused attachments',
 			callback: async () => {
 				await executeReviewUnusedAttachments(this.app);
@@ -354,7 +354,7 @@ export default class UnifiedAttachmentManager extends Plugin implements UnifiedA
 
 		// Undo last operation
 		this.addCommand({
-			id: 'undo-last-operation',
+			id: 'attachment-manager:undo-last-operation',
 			name: 'Undo last operation',
 			callback: async () => {
 				await executeUndoLastOperation(this.app, this.rollbackManager);
@@ -363,7 +363,7 @@ export default class UnifiedAttachmentManager extends Plugin implements UnifiedA
 
 		// Normalize Unicode names
 		this.addCommand({
-			id: 'normalize-unicode-names',
+			id: 'attachment-manager:normalize-unicode-names',
 			name: 'Normalize Unicode names',
 			callback: async () => {
 				await executeNormalizeUnicodeNames(this.app);
@@ -372,7 +372,7 @@ export default class UnifiedAttachmentManager extends Plugin implements UnifiedA
 
 		// Check path compatibility
 		this.addCommand({
-			id: 'check-path-compatibility',
+			id: 'attachment-manager:check-path-compatibility',
 			name: 'Check path compatibility',
 			callback: async () => {
 				await executeCheckPathCompatibility(this.app);

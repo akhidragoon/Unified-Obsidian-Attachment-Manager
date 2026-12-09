@@ -18,8 +18,8 @@ describe('Rollback Manager', () => {
       rm.recordModify('op1.md', 'old1', 'First');
       rm.recordModify('op2.md', 'old2', 'Second');
       expect(rm.getHistory()).toHaveLength(2);
-      expect(rm.getHistory()[0].description).toBe('Second');
-      expect(rm.getHistory()[1].description).toBe('First');
+      expect(rm.getHistory()[0]!.description).toBe('Second');
+      expect(rm.getHistory()[1]!.description).toBe('First');
     });
 
     it('should respect maxHistory limit', () => {

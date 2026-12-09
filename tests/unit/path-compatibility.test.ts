@@ -8,7 +8,6 @@ import {
   repairName,
   isUnicodeNormalized,
   PathCompatibilityPlatform,
-  ReferenceType,
 } from '../../src/services/path-compatibility';
 
 describe('Path Compatibility', () => {
