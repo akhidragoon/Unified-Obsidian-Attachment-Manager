@@ -1,7 +1,8 @@
-import { App, TAbstractFile, TFile, normalizePath } from 'obsidian';
+import { App, TAbstractFile, TFile, normalizePath, Vault } from 'obsidian';
 import { ReferenceSpan, ReferenceType } from '../core/path-resolver';
 import { scanReferences } from '../core/reference-scanner';
 import { isAttachmentFile } from './attachment-utils';
+import { createHash } from 'crypto';
 
 export interface AuditIssue {
 	type: 'broken_link' | 'missing_attachment' | 'orphaned' | 'duplicate' | 'unsafe_filename' | 'wrong_location';
@@ -194,6 +195,24 @@ export function detectOrphanedAttachments(
 	return issues;
 }
 
+/**
+ * Compute SHA-256 hash of a file's content for content-based duplicate detection.
+ */
+export async function hashFileContent(app: App, filePath: string): Promise<string> {
+	const file = app.vault.getAbstractFileByPath(filePath);
+	if (!(file instanceof TFile)) {
+		throw new Error(`File not found: ${filePath}`);
+	}
+	const content = await app.vault.readBinary(file);
+	const hash = createHash('sha256');
+	hash.update(Buffer.from(content));
+	return hash.digest('hex');
+}
+
+/**
+ * Detect duplicate files based on content hash (not just filename).
+ * Groups files by their SHA-256 hash and reports groups with multiple files.
+ */
 export function detectDuplicates(attachments: string[]): AuditIssue[] {
 	const issues: AuditIssue[] = [];
 	const seen = new Map<string, string[]>();
@@ -215,6 +234,35 @@ export function detectDuplicates(attachments: string[]): AuditIssue[] {
 				`Duplicate files found: ${files.join(', ')}`,
 				'medium',
 				'Remove duplicate files and update references',
+			));
+		}
+	}
+
+	return issues;
+}
+
+export function detectDuplicateContent(
+	fileHashes: Map<string, string>, // filePath -> hash
+): AuditIssue[] {
+	const issues: AuditIssue[] = [];
+	const hashToFiles = new Map<string, string[]>();
+
+	for (const [filePath, hash] of fileHashes) {
+		if (!hashToFiles.has(hash)) {
+			hashToFiles.set(hash, []);
+		}
+		hashToFiles.get(hash)!.push(filePath);
+	}
+
+	for (const [hash, files] of hashToFiles) {
+		if (files.length > 1) {
+			issues.push(createAuditIssue(
+				'duplicate',
+				files.join(', '),
+				hash,
+				`Duplicate content found: ${files.length} files with identical content`,
+				'medium',
+				'Remove duplicate files and update references to point to one copy',
 			));
 		}
 	}
@@ -323,20 +371,32 @@ export async function auditVaultAttachments(app: App): Promise<AuditReport> {
 
 	// Detect duplicates (by filename)
 	const attachmentNames = Array.from(allAttachments).map(p => p.split('/').pop()!);
-	const duplicateIssues = detectDuplicates(attachmentNames);
-	// Add file paths to duplicate issues
-	for (const issue of duplicateIssues) {
+	const filenameDuplicateIssues = detectDuplicates(attachmentNames);
+	for (const issue of filenameDuplicateIssues) {
 		if (issue.link) {
 			const matchingFiles = Array.from(allAttachments).filter(p =>
 				p.split('/').pop()!.toLowerCase() === issue.link!.toLowerCase()
 			);
 			if (matchingFiles.length > 0) {
 				issue.filePath = matchingFiles.join(', ');
-				issue.reason = `Duplicate files found: ${matchingFiles.join(', ')}`;
+				issue.reason = `Duplicate filenames found: ${matchingFiles.join(', ')}`;
 			}
 		}
 	}
-	issues.push(...duplicateIssues);
+	issues.push(...filenameDuplicateIssues);
+
+	// Detect duplicates by content hash
+	const fileHashes = new Map<string, string>();
+	for (const filePath of allAttachments) {
+		try {
+			const hash = await hashFileContent(app, filePath);
+			fileHashes.set(filePath, hash);
+		} catch {
+			// Skip files that can't be read
+		}
+	}
+	const contentDuplicateIssues = detectDuplicateContent(fileHashes);
+	issues.push(...contentDuplicateIssues);
 
 	// Detect orphaned attachments (not referenced by any note)
 	const orphanIssues = detectOrphanedAttachments(allAttachments, referencedAttachments);

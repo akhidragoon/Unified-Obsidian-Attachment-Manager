@@ -14,7 +14,7 @@
 		"forceConsistentCasingInFileNames": true,
 		"allowSyntheticDefaultImports": true,
 		"lib": ["ES2021", "DOM"],
-		"types": ["vitest/globals"]
+		"types": ["vitest/globals", "node"],
 	},
 	"include": ["src/**/*.ts", "tests/**/*.ts", "vitest.config.ts"],
 	"exclude": ["node_modules", "main.js", "dist"]
