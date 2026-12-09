@@ -14,20 +14,28 @@
 
 import { App, Notice, Plugin, PluginSettingTab, Setting, TFile, TFolder, Vault, normalizePath } from 'obsidian';
 import { DEFAULT_SETTINGS, EmptyFolderBehavior, type PluginSettings } from './settings/settings';
-import { downloadAndReplaceImages, saveImagesInFolder } from './services/image-downloader';
-import { auditAttachmentLinks } from './services/link-consistency';
-import { auditVaultAttachments, generateAuditReportText } from './services/vault-auditor';
 import { PluginConflictDetector } from './services/plugin-conflicts';
 import { PluginDependentsComponent } from './services/plugin-dependents';
 import { CrossPluginApi } from './services/plugin-api';
 import { settingsMigration } from './services/settings-migration';
 import { FirstLoadNoticeComponent } from './services/first-load-notice';
-import { deleteEmptyFolders } from './services/empty-folder-deletion';
 import { moveAttachmentsOnNoteRename, cleanupAttachmentsOnNoteDelete, isNoteFile } from './services/rename-delete-handler';
-import { normalizeAllFileNames } from './services/unicode-name-normalizer';
-import { findPathCompatibilityViolations, PathCompatibilityPlatform } from './services/path-compatibility';
 import { RollbackManager } from './services/rollback-manager';
-import { UnifiedAttachmentManagerSettingTab, type UnifiedAttachmentManagerPlugin } from './ui/settings-tab';
+import { UnifiedAttachmentManagerSettingTab } from './ui/settings-tab';
+import type { UnifiedAttachmentManagerPlugin } from './ui/settings-tab';
+import {
+	executeLocalizeCurrentNote,
+	executeLocalizeFolder,
+	executeLocalizeVault,
+	executeAuditAttachmentLinks,
+	executeDeleteEmptyFolders,
+	executePreviewAttachmentOrganization,
+	executeFindDuplicateAttachments,
+	executeReviewUnusedAttachments,
+	executeUndoLastOperation,
+	executeNormalizeUnicodeNames,
+	executeCheckPathCompatibility
+} from './commands/index';
 
 const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.svg', '.webp', '.ico', '.tiff', '.tif', '.avif'];
 
@@ -265,7 +273,12 @@ export default class UnifiedAttachmentManager extends Plugin implements UnifiedA
 					return false;
 				}
 				if (!checking) {
-					void this.saveImages(file);
+					void executeLocalizeCurrentNote(
+						this.app,
+						file,
+						this.settings.showProgress ?? true,
+						this.rollbackManager
+					);
 				}
 				return true;
 			}
@@ -276,7 +289,7 @@ export default class UnifiedAttachmentManager extends Plugin implements UnifiedA
 			id: 'localize-remote-images-folder',
 			name: 'Localize remote images in folder',
 			callback: async () => {
-				new Notice('Use the context menu on a folder to localize images in that folder');
+				await executeLocalizeFolder(this.app, this.settings.showProgress ?? true);
 			}
 		});
 
@@ -285,12 +298,12 @@ export default class UnifiedAttachmentManager extends Plugin implements UnifiedA
 			id: 'localize-remote-images-vault',
 			name: 'Localize remote images across vault',
 			callback: () => {
-				const root = this.app.vault.getAbstractFileByPath('/');
-				if (root instanceof TFolder) {
-					void saveImagesInFolder(this.app, root, this.settings.showProgress ?? true, this.settings, this.rollbackManager);
-				} else {
-					new Notice('Could not access vault root');
-				}
+				void executeLocalizeVault(
+					this.app,
+					this.settings.showProgress ?? true,
+					this.settings,
+					this.rollbackManager
+				);
 			}
 		});
 
@@ -299,7 +312,7 @@ export default class UnifiedAttachmentManager extends Plugin implements UnifiedA
 			id: 'audit-attachment-links',
 			name: 'Audit attachment links',
 			callback: () => {
-				void auditAttachmentLinks(this.app);
+				void executeAuditAttachmentLinks(this.app);
 			}
 		});
 
@@ -308,14 +321,7 @@ export default class UnifiedAttachmentManager extends Plugin implements UnifiedA
 			id: 'delete-empty-folders',
 			name: 'Delete empty folders',
 			callback: () => {
-				const abortSignal = new AbortController().signal;
-				void deleteEmptyFolders({
-					abortSignal,
-					app: this.app,
-					emptyFolderBehavior: this.settings.emptyFolderBehavior,
-					isPathIgnored: (path, isFolder) => this.settings.isPathIgnored?.(path, isFolder) ?? false,
-					pluginNoticeComponent: this
-				});
+				void executeDeleteEmptyFolders(this.app, this.settings.showProgress ?? true, this.settings);
 			}
 		});
 
@@ -324,7 +330,7 @@ export default class UnifiedAttachmentManager extends Plugin implements UnifiedA
 			id: 'preview-attachment-organization',
 			name: 'Preview attachment organization',
 			callback: () => {
-				new Notice('Organization preview feature coming soon');
+				void executePreviewAttachmentOrganization(this.app);
 			}
 		});
 
@@ -333,14 +339,7 @@ export default class UnifiedAttachmentManager extends Plugin implements UnifiedA
 			id: 'find-duplicate-attachments',
 			name: 'Find duplicate attachments',
 			callback: async () => {
-				const report = await auditVaultAttachments(this.app);
-				const duplicates = report.issues.filter(i => i.type === 'duplicate');
-				if (duplicates.length === 0) {
-					new Notice('No duplicate attachments found.');
-				} else {
-					new Notice(`Found ${duplicates.length} duplicate attachment group(s).`);
-					console.log(generateAuditReportText(report));
-				}
+				await executeFindDuplicateAttachments(this.app);
 			}
 		});
 
@@ -349,14 +348,7 @@ export default class UnifiedAttachmentManager extends Plugin implements UnifiedA
 			id: 'review-unused-attachments',
 			name: 'Review potentially unused attachments',
 			callback: async () => {
-				const report = await auditVaultAttachments(this.app);
-				const orphans = report.issues.filter(i => i.type === 'orphaned');
-				if (orphans.length === 0) {
-					new Notice('No orphaned attachments found.');
-				} else {
-					new Notice(`Found ${orphans.length} orphaned attachment(s).`);
-					console.log(generateAuditReportText(report));
-				}
+				await executeReviewUnusedAttachments(this.app);
 			}
 		});
 
@@ -365,18 +357,7 @@ export default class UnifiedAttachmentManager extends Plugin implements UnifiedA
 			id: 'undo-last-operation',
 			name: 'Undo last operation',
 			callback: async () => {
-				if (!this.rollbackManager) {
-					new Notice('Rollback manager not initialized.');
-					return;
-				}
-				const result = await this.rollbackManager.undo();
-				if (result.undone && result.undoneEntry) {
-					new Notice(`Undone: ${result.undoneEntry.description}`);
-				} else if (result.error) {
-					new Notice(result.error);
-				} else {
-					new Notice('No operations to undo.');
-				}
+				await executeUndoLastOperation(this.app, this.rollbackManager);
 			}
 		});
 
@@ -385,11 +366,7 @@ export default class UnifiedAttachmentManager extends Plugin implements UnifiedA
 			id: 'normalize-unicode-names',
 			name: 'Normalize Unicode names',
 			callback: async () => {
-				const result = await normalizeAllFileNames(this.app);
-				new Notice(
-					`Normalized ${result.normalized} file(s). `
-					+ `${result.collisions} collision(s), ${result.errors.length} error(s).`
-				);
+				await executeNormalizeUnicodeNames(this.app);
 			}
 		});
 
@@ -397,25 +374,8 @@ export default class UnifiedAttachmentManager extends Plugin implements UnifiedA
 		this.addCommand({
 			id: 'check-path-compatibility',
 			name: 'Check path compatibility',
-			callback: () => {
-				const platforms: PathCompatibilityPlatform[] = [
-					PathCompatibilityPlatform.Windows,
-					PathCompatibilityPlatform.Android,
-					PathCompatibilityPlatform.Linux,
-					PathCompatibilityPlatform.MacOs,
-					PathCompatibilityPlatform.Ios
-				];
-				let totalViolations = 0;
-				for (const file of this.app.vault.getAllLoadedFiles()) {
-					const violations = findPathCompatibilityViolations({
-						isFolder: file instanceof TFolder,
-						maxVaultRootPathLength: 0,
-						path: file.path,
-						platforms
-					});
-					totalViolations += violations.length;
-				}
-				new Notice(`Found ${totalViolations} path compatibility issue(s)`);
+			callback: async () => {
+				await executeCheckPathCompatibility(this.app);
 			}
 		});
 	}
@@ -429,7 +389,7 @@ export default class UnifiedAttachmentManager extends Plugin implements UnifiedA
 							.setTitle('Localize remote images in folder')
 							.setIcon('image-down')
 							.onClick(() => {
-								void saveImagesInFolder(this.app, file, this.settings.showProgress ?? true, this.settings, this.rollbackManager);
+								void executeLocalizeFolder(this.app, this.settings.showProgress ?? true);
 							});
 					});
 				}
@@ -487,21 +447,6 @@ export default class UnifiedAttachmentManager extends Plugin implements UnifiedA
 
 	async saveSettings(): Promise<void> {
 		await this.saveData(this.settings);
-	}
-
-	private async saveImages(file: TFile): Promise<void> {
-		try {
-			const result = await downloadAndReplaceImages(this.app, file, this.settings.showProgress ?? true, this.rollbackManager);
-			if (result.total === 0) return;
-			if (result.failed > 0) {
-				new Notice(`Saved ${result.saved}/${result.total} images. ${result.failed} failed.`);
-			} else {
-				new Notice(`All ${result.saved} images saved locally.`);
-			}
-		} catch (e: unknown) {
-			const msg = e instanceof Error ? e.message : 'Unknown error';
-			new Notice(`Failed to save images: ${msg}`);
-		}
 	}
 
 	/**
