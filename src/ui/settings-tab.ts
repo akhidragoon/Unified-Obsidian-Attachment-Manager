@@ -45,7 +45,7 @@ export class UnifiedAttachmentManagerSettingTab extends PluginSettingTab {
 					new Setting(containerEl)
 						.setName('Plugin Conflicts')
 						.setDesc('Some plugins may conflict with this one')
-						.addButton((btn: any) => {
+						.addButton((btn) => {
 							btn.setButtonText('View Details');
 							btn.onClick(async () => {
 								await this.plugin.showConflictNotice();
@@ -59,7 +59,7 @@ export class UnifiedAttachmentManagerSettingTab extends PluginSettingTab {
 		new Setting(containerEl)
 			.setName('Should handle renames')
 			.setDesc('Whether renaming a note rewrites links pointing at its old name. Off by default.')
-			.addToggle((toggle: any) => {
+			.addToggle((toggle) => {
 				toggle.setValue(this.plugin.settings.shouldHandleRenames);
 				toggle.onChange(async (value: boolean) => {
 					this.plugin.settings.shouldHandleRenames = value;
@@ -73,7 +73,7 @@ export class UnifiedAttachmentManagerSettingTab extends PluginSettingTab {
 		new Setting(containerEl)
 			.setName('Should update file name aliases')
 			.setDesc('Whether renaming a note rewrites the display text of links that pointed at its old name.')
-			.addToggle((toggle: any) => {
+			.addToggle((toggle) => {
 				toggle.setValue(this.plugin.settings.shouldUpdateFileNameAliases);
 				toggle.onChange(async (value: boolean) => {
 					this.plugin.settings.shouldUpdateFileNameAliases = value;
@@ -84,7 +84,7 @@ export class UnifiedAttachmentManagerSettingTab extends PluginSettingTab {
 		new Setting(containerEl)
 			.setName('Should rename attachment folder')
 			.setDesc('Whether renaming a note also renames or moves its attachment folder alongside it.')
-			.addToggle((toggle: any) => {
+			.addToggle((toggle) => {
 				toggle.setValue(this.plugin.settings.shouldRenameAttachmentFolder);
 				toggle.onChange(async (value: boolean) => {
 					this.plugin.settings.shouldRenameAttachmentFolder = value;
@@ -95,7 +95,7 @@ export class UnifiedAttachmentManagerSettingTab extends PluginSettingTab {
 		new Setting(containerEl)
 			.setName('Should rename attachment files')
 			.setDesc('Whether renaming a note also renames the attachment files that travel with it.')
-			.addToggle((toggle: any) => {
+			.addToggle((toggle) => {
 				toggle.setValue(this.plugin.settings.shouldRenameAttachmentFiles);
 				toggle.onChange(async (value: boolean) => {
 					this.plugin.settings.shouldRenameAttachmentFiles = value;
@@ -106,7 +106,7 @@ export class UnifiedAttachmentManagerSettingTab extends PluginSettingTab {
 		new Setting(containerEl)
 			.setName('Should handle deletions')
 			.setDesc('Whether deleting a note also deletes the attachments only that note referenced.')
-			.addToggle((toggle: any) => {
+			.addToggle((toggle) => {
 				toggle.setValue(this.plugin.settings.shouldHandleDeletions);
 				toggle.onChange(async (value: boolean) => {
 					this.plugin.settings.shouldHandleDeletions = value;
@@ -120,15 +120,15 @@ export class UnifiedAttachmentManagerSettingTab extends PluginSettingTab {
 		new Setting(containerEl)
 			.setName('Empty folder behavior')
 			.setDesc('What to do with a folder a deletion or a move has left empty.')
-			.addDropdown((dropdown: any) => {
+			.addDropdown((dropdown) => {
 				dropdown.addOptions({
 					keep: 'Keep',
 					delete: 'Delete',
 					'delete-with-empty-parents': 'Delete with empty parents'
 				});
 				dropdown.setValue(this.plugin.settings.emptyFolderBehavior);
-				dropdown.onChange(async (value: EmptyFolderBehavior) => {
-					this.plugin.settings.emptyFolderBehavior = value;
+				dropdown.onChange(async (value: string) => {
+					this.plugin.settings.emptyFolderBehavior = value as EmptyFolderBehavior;
 					await this.plugin.saveSettings();
 				});
 			});
@@ -136,7 +136,7 @@ export class UnifiedAttachmentManagerSettingTab extends PluginSettingTab {
 		new Setting(containerEl)
 			.setName('Should delete empty note folders')
 			.setDesc('Whether the folder a deleted note leaves empty is deleted too.')
-			.addToggle((toggle: any) => {
+			.addToggle((toggle) => {
 				toggle.setValue(this.plugin.settings.shouldDeleteEmptyNoteFolders);
 				toggle.onChange(async (value: boolean) => {
 					this.plugin.settings.shouldDeleteEmptyNoteFolders = value;
@@ -147,7 +147,7 @@ export class UnifiedAttachmentManagerSettingTab extends PluginSettingTab {
 		new Setting(containerEl)
 			.setName('Should rescue shared attachments')
 			.setDesc('Whether an attachment that survives a deletion is moved into the adopting note\'s attachment folder.')
-			.addToggle((toggle: any) => {
+			.addToggle((toggle) => {
 				toggle.setValue(this.plugin.settings.shouldRescueSharedAttachments);
 				toggle.onChange(async (value: boolean) => {
 					this.plugin.settings.shouldRescueSharedAttachments = value;
@@ -158,7 +158,7 @@ export class UnifiedAttachmentManagerSettingTab extends PluginSettingTab {
 		new Setting(containerEl)
 			.setName('Show progress notices')
 			.setDesc('Display notices during image downloading')
-			.addToggle((toggle: any) => {
+			.addToggle((toggle) => {
 				toggle.setValue(this.plugin.settings.showProgress ?? true);
 				toggle.onChange(async (value: boolean) => {
 					this.plugin.settings.showProgress = value;
@@ -170,7 +170,7 @@ export class UnifiedAttachmentManagerSettingTab extends PluginSettingTab {
 		new Setting(containerEl)
 			.setName('Import/Export Settings')
 			.setDesc('Export or import plugin settings')
-			.addButton((btn: any) => {
+			.addButton((btn) => {
 				btn.setButtonText('Export Settings');
 				btn.onClick(() => {
 					const settingsJson = JSON.stringify(this.plugin.settings, null, 2);
@@ -184,20 +184,20 @@ export class UnifiedAttachmentManagerSettingTab extends PluginSettingTab {
 					new Notice('Settings exported to unified-attachment-manager-settings.json');
 				});
 			})
-			.addButton((btn: any) => {
+			.addButton((btn) => {
 				btn.setButtonText('Import Settings');
 				btn.onClick(() => {
 					const input = document.createElement('input');
 					input.type = 'file';
 					input.accept = '.json';
-					input.onchange = async (event: any) => {
-						const file = event.target.files[0];
-						if (!file) return;
-						const text = await file.text();
-						try {
-							const imported = JSON.parse(text) as PluginSettings;
-							// Validate it has expected fields
-							if (imported.attachmentFolder !== undefined) {
+				input.onchange = async (event: Event) => {
+					const file = (event.target as HTMLInputElement).files?.[0];
+					if (!file) return;
+					const text = await file.text();
+					try {
+						const imported = JSON.parse(text) as PluginSettings;
+						// Validate it has expected fields
+						if (imported.attachmentFolder !== undefined) {
 								this.plugin.settings = { ...DEFAULT_SETTINGS, ...imported };
 								await this.plugin.saveSettings();
 								new Notice('Settings imported successfully');

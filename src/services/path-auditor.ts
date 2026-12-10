@@ -73,25 +73,21 @@ export function getAttachmentFolderForNote(app: App, notePath: string): string {
 	const attachmentBase = config['attachmentFolderPath'] as string | undefined;
 
 	const noteDir = notePath.substring(0, notePath.lastIndexOf('/'));
-	const noteName = notePath.split('/').pop()?.replace(/\.md$/, '') ?? '';
-
-	const subPath = noteDir ? `${noteDir}/${noteName}` : noteName;
 
 	if (!attachmentBase || attachmentBase === '/') {
-		return subPath;
+		return noteDir;
 	}
 
 	if (attachmentBase === './') {
-		return noteDir ? `${noteDir}/${noteName}` : noteName;
+		return noteDir;
 	}
 
 	if (attachmentBase.startsWith('./')) {
 		const relative = attachmentBase.substring(2);
-		const base = noteDir ? `${noteDir}/${relative}` : relative;
-		return `${base}/${noteName}`;
+		return noteDir ? `${noteDir}/${relative}` : relative;
 	}
 
-	return `${attachmentBase}/${subPath}`;
+	return noteDir ? `${noteDir}/${attachmentBase}` : attachmentBase;
 }
 
 export function isPathIgnored(path: string, settingsIgnorePatterns: string[]): boolean {

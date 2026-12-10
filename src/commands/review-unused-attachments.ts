@@ -11,8 +11,8 @@ export async function executeReviewUnusedAttachments(app: App): Promise<void> {
   const orphans = report.issues.filter(i => i.type === 'orphaned');
   if (orphans.length === 0) {
     new Notice('No orphaned attachments found.');
-  } else {
+    } else {
     new Notice(`Found ${orphans.length} orphaned attachment(s).`);
-    console.log(generateAuditReportText(report));
+    new Notice(generateAuditReportText(report));
   }
 }
