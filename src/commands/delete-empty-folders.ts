@@ -5,12 +5,13 @@
 
 import { App, Notice } from 'obsidian';
 import { deleteEmptyFolders, EmptyFolderBehavior } from '../services/empty-folder-deletion';
+import { RollbackManager } from '../services/rollback-manager';
 
 export async function executeDeleteEmptyFolders(
   app: App,
   showNotice: boolean,
   settings: { emptyFolderBehavior: EmptyFolderBehavior; isPathIgnored?: (path: string, isFolder?: boolean) => boolean },
-  rollbackManager?: any
+  rollbackManager?: RollbackManager | null
 ): Promise<void> {
   const abortSignal = new AbortController().signal;
   await deleteEmptyFolders({
@@ -18,6 +19,8 @@ export async function executeDeleteEmptyFolders(
     app,
     emptyFolderBehavior: settings.emptyFolderBehavior,
     isPathIgnored: (path: string, isFolder?: boolean) => settings.isPathIgnored?.(path, isFolder) ?? false,
-    pluginNoticeComponent: app as any
+    pluginNoticeComponent: {
+      showNotice: (msg: string) => new Notice(msg)
+    }
   });
 }

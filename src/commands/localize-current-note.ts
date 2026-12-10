@@ -6,12 +6,13 @@
 import { App, Notice, TFile } from 'obsidian';
 import { downloadAndReplaceImages, type DownloadResult } from '../services/image-downloader';
 import { PreviewModal, PreviewData, PreviewChange } from '../ui/preview-modal';
+import { RollbackManager } from '../services/rollback-manager';
 
 export async function executeLocalizeCurrentNote(
   app: App,
   file: TFile,
   showNotice: boolean,
-  rollbackManager?: any
+  rollbackManager?: RollbackManager | null
 ): Promise<void> {
   try {
     // Step 1: Preview mode - get list of what would be downloaded
@@ -33,7 +34,6 @@ export async function executeLocalizeCurrentNote(
     const references: PreviewChange[] = Array.from(urlToLocal.entries()).map(
       ([url, localPath]: [string, string]) => {
         const filename = url.split('/').pop() ?? url;
-        const localName = localPath.split('/').pop() ?? localPath;
         return {
           type: 'image_download' as const,
           description: `${filename}`,
